@@ -24,6 +24,7 @@ grep -q 'new FactoryStack(app, "DemoAppStack", { project: "demo-app" })' "$app/l
 [ -x "$app/.claude/hooks/block-merge.mjs" ] || fail "merge hook lost its executable bit"
 if [ -z "$skills" ]; then
   [ -f "$app/.agents/skills/factory-orchestrator/SKILL.md" ] || fail "skills not synced"
+  [ -f "$app/.claude/agents/factory-reviewer.md" ] || fail "agent definitions not synced"
 fi
 
 (cd "$factory" && npm pack --workspace cdk --pack-destination "$work" --silent >/dev/null)

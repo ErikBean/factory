@@ -77,8 +77,8 @@ if (skipSkills) {
   try {
     execFileSync(join(target, "scripts/sync-factory-skills.sh"), [factory], { cwd: target, stdio: "inherit" });
   } catch {
-    // In a Claude Code sandbox, writing .claude/skills is refused (factory#7).
-    console.error("Syncing the skills failed. Outside the agent sandbox, run in the app:");
+    // In a Claude Code sandbox, writing .claude/skills and .claude/agents is refused (factory#7).
+    console.error("Syncing the skills failed. In a terminal outside the agent sandbox, run in the app:");
     console.error(`  scripts/sync-factory-skills.sh ${factory}`);
     process.exit(1);
   }

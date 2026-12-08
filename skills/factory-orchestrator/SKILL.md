@@ -20,6 +20,8 @@ Run this skill in the main conversation, not in a sub agent. In many runtimes, s
 | verify | `verifier` | `factory-verifier` | A verdict on each blocking and should-fix finding | You count the verdicts. No confirmed blocking findings, or run a fix round |
 | ship | `releaser` | `factory-releaser` | Tasks ticked, change archived, commit or PR | The human approves if `confirm.before_ship` |
 
+Each stage needs only some tools: review and verify read, run read-only commands and use a browser; spec, red and green read, edit and run commands; ship runs git, `gh` and `openspec`; the observer reads and writes outside the repo. If your runtime lets the factory ship an agent definition per stage with just those tools, spawn each stage as its own agent type, named as its skill, such as `factory-reviewer`. A general-purpose agent starts every spawn with every tool the session has. For Claude Code, see [references/claude-code.md](references/claude-code.md).
+
 ## Step 1: Resolve the flow
 
 1. Read `factory.config.yaml` at the repo root if it exists, then `factory.config.local.yaml` if it exists, and merge them in that order over the defaults in [references/config.md](references/config.md). With no file, use the defaults: OpenSpec, red-green TDD batched per task group, human checkpoints before the build, after the spec and before ship, ship as a PR.
@@ -27,9 +29,9 @@ Run this skill in the main conversation, not in a sub agent. In many runtimes, s
    - `workflow.spec: openspec`: `openspec --version` works and the repo has an `openspec/` folder. If either is missing, tell the human and offer to run `openspec init --tools <tool>`. Don't install or initialize anything without their yes.
    - `commands.test`: if empty, detect it from the project (`package.json` scripts, `pyproject.toml`, `go.mod`, `Cargo.toml`, a `Makefile`). If you can't tell, ask.
    - Git: a clean working tree. Plan to work on a branch named `<branch_prefix><change-id>`.
-   - Pinned skills: if `scripts/check-factory-skills.mjs` exists, run `node scripts/check-factory-skills.mjs`. If it says the skills are behind, or couldn't check, put that in the plan's `Skills:` line with the changed skills. Don't sync them without the human's yes. If they say yes, run `scripts/sync-factory-skills.sh <factory-skills checkout>` and commit the result on its own before the build starts. In Claude Code, skills in `~/.claude/skills/` override the project's, so this run may already be on a newer copy. Say so if that folder holds factory skills.
+   - Pinned skills: if `scripts/check-factory-skills.mjs` exists, run `node scripts/check-factory-skills.mjs`. If it says the skills are behind, or couldn't check, put that in the plan's `Skills:` line with the changed skills. Don't sync them without the human's yes. If they say yes, run `scripts/sync-factory-skills.sh <factory checkout>`, or, in a sandbox that protects the runtime's config folders, such as Claude Code's, ask the human to run it in a terminal outside the sandbox. Commit the result on its own before the build starts. In Claude Code, skills in `~/.claude/skills/` override the project's, so this run may already be on a newer copy. Say so if that folder holds factory skills.
    - The review queue: with `ship.mode` `pr` and `ship.review_queue` above 0, count the factory's open pull requests: `gh pr list --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("<branch_prefix>"))] | length'`. If the count has reached `ship.review_queue`, don't start the build. Tell the human which pull requests are waiting for their review, and that the factory starts again once they merge or close some. The human's review time is the factory's real limit, so don't offer to raise it unless they ask. If `gh` can't list pull requests, say so in the plan's `Queue:` line and go on.
-   - Agents: resolve each stage's model and effort from `agents`, as [references/config.md](references/config.md) says: the stage's entry, then `default`, then the runtime's. If your runtime's sub agent tool can't set one of them, say so in the plan's `Agents:` line: those stages then run on the runtime's default for it.
+   - Agents: resolve each stage's model and effort from `agents`, as [references/config.md](references/config.md) says: the stage's entry, then `default`, then the runtime's. If your runtime's sub agent tool can't set one of them, say so in the plan's `Agents:` line: those stages then run on the runtime's default for it. Check, too, whether the runtime has each stage's agent type. Any stage without one runs as the general-purpose agent, as the `Agents:` line says.
    - The observer: on if `${XDG_CONFIG_HOME:-~/.config}/factory/observer.yaml` exists, or if the human asks you to observe the run. See [The observer](#the-observer).
 3. If the request is ambiguous in ways that change what gets built, list your questions now. Spec time is too late to discover the human meant something else.
 
@@ -47,7 +49,7 @@ Config:      defaults (no factory.config.yaml)
 Review:      verified; 2 outside requirements, 1 private; checks: zizmor (or: not verified)
 Skills:      pinned at d8c2cb1, current (or: 3 commits behind, factory-implementer changed | not pinned)
 Queue:       1 of 3 factory pull requests awaiting your review (or: no limit | couldn't check)
-Agents:      spec opus/medium, red haiku/medium, green haiku/medium, review opus/high, verify sonnet/medium, ship haiku/low, observer haiku/medium then sonnet/medium (or: runtime defaults)
+Agents:      spec opus/medium, red haiku/medium, green haiku/medium, review opus/high, verify sonnet/medium, ship haiku/low, observer haiku/medium then sonnet/medium (or: runtime defaults); as factory-* agent types (or: as general-purpose, agent types not synced)
 Observer:    on, notes to git@github.com:<you>/research.git (or: local bundle | off)
 ```
 
@@ -57,7 +59,7 @@ If `confirm.before_build` is false, print the plan and continue without waiting.
 
 ## Step 3: Run the stages
 
-Spawn each stage as a sub agent with your runtime's sub agent tool, with the model and effort resolved for it from `agents`, where they're set. Start its prompt with: "You are the `<agent>` in a software factory. Use the `<skill>` skill." If your runtime can't load skills by name, give it the path to the stage's `SKILL.md` to read first.
+Spawn each stage as a sub agent with your runtime's sub agent tool: as the stage's agent type if the runtime has it, otherwise as its general-purpose agent. Either way, pass the model and effort resolved for it from `agents`, where they're set. Start its prompt with: "You are the `<agent>` in a software factory. Use the `<skill>` skill." If your runtime can't load skills by name, give it the path to the stage's `SKILL.md` to read first.
 
 Sub agents start with none of your context, so each prompt must carry everything the stage needs. That includes the stage name, the change id, the feature request as confirmed, the resolved config, the test command, the batch to work on, summaries of earlier handoffs, and any findings to fix. Paste in the handoff format from [references/handoff.md](references/handoff.md), which every stage ends its run with.
 
@@ -118,7 +120,7 @@ Some runtimes isolate the run, such as Claude Code's sandbox and its worktrees. 
 Reviewers produce plausible findings that are wrong, so with `review.verify` on, no finding reaches the implementer or the human until an independent verifier has checked it. The verifiers judge each finding, and you only count their verdicts by these rules. Don't weigh the arguments yourself, and don't let the verifiers see each other's verdicts.
 
 1. **Merge duplicates.** If two findings point to the same file and lines with the same problem, keep one and note the other's number.
-2. **Spawn verifiers.** Start each prompt with: "You are a verifier in a software factory. Use the `factory-verifier` skill." Give it one finding exactly as the reviewer wrote it, the change id, the base ref, the resolved config and its lens. Verifiers change nothing, so they can run in parallel.
+2. **Spawn verifiers,** as the verifier's agent type if the runtime has it. Start each prompt with: "You are a verifier in a software factory. Use the `factory-verifier` skill." Give it one finding exactly as the reviewer wrote it, the change id, the base ref, the resolved config and its lens. Verifiers change nothing, so they can run in parallel.
    - **blocking:** three verifiers, with the lenses `happens`, `matters` and `handled`.
    - **should-fix:** one verifier, with no lens, so it answers all three.
    - **nit:** none. Keep at most five nits.
@@ -147,7 +149,7 @@ The run id is `<YYYY-MM-DD>-<change-id>`, using the date the run started. Keep i
 
 Start every observer prompt with: "You are the observer of a software factory run. Use the `factory-observer` skill." Then give the mode, the run id, the project repo's path and remote, and the path to the factory skills folder. In the first observe prompt, also give the human's request that started the run, verbatim, and the plan they approved. A run's prompt often carries decisions the skills don't have yet, and later readers need to see what the factory was actually given.
 
-Spawn it with the settings `agents.observe` resolves to in observe mode, and `agents.retro` in retro and write modes.
+Spawn it as the observer's agent type if the runtime has it, with the settings `agents.observe` resolves to in observe mode, and `agents.retro` in retro and write modes.
 
 - **observe.** Spawn it once per stage, when the stage is over, not after every gate check: after spec and its checkpoint; after the last batch's green, for every red and green batch; after review, with verification and any fix rounds; and after ship. Give it, for each handoff in the stage: the stage and batch, the model and effort it ran on, the tokens, tool calls and time your runtime reported for the agent, the handoff's status and summary, what you checked and what you found, and any rejection or retry. Add what the human said at the stage's checkpoints, in their words. For review, include each finding's verdicts and whether it survived, whether the human accepted it, and whether green fixed it. That record is how the factory learns whether verification helps. Spawn it in the background if your runtime can, and go on with the run. Run only one observer at a time, since they all append to the same notes file. If the last one is still running, wait for it to finish before you spawn the next.
 - **retro.** After step 5, spawn it with your report. If it returns questions, ask the human. Tell them they can skip any question.
