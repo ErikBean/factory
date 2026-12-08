@@ -90,7 +90,7 @@ From [`template/`](template), which `scripts/create-app.mjs` fills in:
   - `deploy.yml`, run on pushes to `main`, with `test`, then `deploy` (`app-deploy.yml`, given `vars.AWS_ACCOUNT_ID` and `vars.AWS_REGION`);
   - `dev-cleanup.yml`.
 - **`factory.config.yaml`:** the keys the factory skills read, as [the orchestrator's config reference](skills/factory-orchestrator/references/config.md) describes.
-- **Skills:** `.agents/factory-skills.json` (`source`, `commit` and `skills`), with `scripts/sync-factory-skills.sh` and `scripts/check-factory-skills.mjs`.
+- **Skills:** `.agents/factory-skills.json` (`source`, `commit` and `skills`), with `scripts/sync-factory-skills.sh` and `scripts/check-factory-skills.mjs`. The sync owns `.agents/skills/factory-*`, `.claude/skills/factory-*` and `.claude/agents/factory-*.md`, and replaces them on every run, so an app's own skills and agents need other names.
 - **Dependabot:** `.github/dependabot.yml` proposes new factory releases, for the workflow pins and the npm package, after a 7-day cooldown. It ignores minor and major updates to `aws-cdk-lib`, so apps stay on the library's pinned minor.
 - **The merge door:**
   - `.github/CODEOWNERS` names the developer as code owner of every file.
@@ -102,6 +102,8 @@ From [`template/`](template), which `scripts/create-app.mjs` fills in:
 ## Skills
 
 Apps sync the stage skills: `factory-implementer`, `factory-observer`, `factory-orchestrator`, `factory-releaser`, `factory-reviewer`, `factory-spec-writer`, `factory-test-writer` and `factory-verifier`. Each skill's name and the `factory.config.yaml` keys an app sets are part of the API.
+
+The sync also copies a Claude Code agent definition for each stage skill but the orchestrator, under the skill's name, into `.claude/agents/`. Which tools each one has isn't part of the API: the orchestrator falls back to the general-purpose agent for any it can't find.
 
 What a skill does inside a stage, and the handoff format between stages, aren't. An app syncs every stage skill from one release at once, so the handoff never crosses versions inside an app.
 

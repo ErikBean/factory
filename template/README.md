@@ -40,7 +40,7 @@ The admin changes (the roles, the repo variables and the rulesets on `main`) are
 
 ### Factory skills
 
-The factory's stage skills are pinned in `.agents/skills/`, with links from `.claude/skills/`, and the commit they came from is in `.agents/factory-skills.json`. To update them, run `scripts/sync-factory-skills.sh <factory checkout>`. CI's `factory-skills` job warns, without failing, when a pinned skill has changed upstream.
+The factory's stage skills are pinned in `.agents/skills/`, with links from `.claude/skills/`, and the commit they came from is in `.agents/factory-skills.json`. Each stage's Claude Code agent definition, with only the tools that stage needs, is in `.claude/agents/`. To update them, run `scripts/sync-factory-skills.sh <factory checkout>` in a terminal outside the agent's sandbox, which can't write `.claude/`. CI's `factory-skills` job warns, without failing, when a pinned skill has changed upstream.
 
 ### Checks
 

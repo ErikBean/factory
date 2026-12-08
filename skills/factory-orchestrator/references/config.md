@@ -135,6 +135,8 @@ agents:
 
 A cheaper call that has to be retried isn't cheaper. If a stage's handoffs keep failing their gate on the settings here, the orchestrator offers the human a stronger model or more effort for the rest of the run. The observer records each stage's model and effort, so runs on different settings can be compared.
 
+Which tools a stage gets isn't a setting here. It comes with the stage's role, and where the runtime supports it, the factory ships an agent definition per stage with just those tools, such as Claude Code's in [claude-code.md](claude-code.md). If a repo ever needs to change a stage's tools, that setting would sit beside `model` and `effort` in the stage's entry.
+
 ### `review.verify`
 
 With `verify` on, the orchestrator spawns verifiers that try to refute each finding before it goes to the implementer or the human. Each blocking finding gets three verifiers and survives on two confirmations. Each should-fix finding gets one. Nits aren't verified. Severity can be lowered by verification but never raised. Turn it off for a quick run where review cost matters more than false findings.

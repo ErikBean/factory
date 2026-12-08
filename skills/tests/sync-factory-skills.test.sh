@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for skills/factory-repo-setup/templates/sync-factory-skills.sh.
-# Each test builds a fake factory-skills checkout and a target repo in a
+# Each test builds a fake factory checkout and a target repo in a
 # temporary folder, runs the script in the target, and checks the result.
 set -euo pipefail
 
@@ -30,6 +30,19 @@ make_source() {
   done
   git -C "$src" add -A
   git -C "$src" commit -qm "skills"
+}
+
+# Adds a committed Claude Code agent definition to the checkout at $1 for
+# each extra arg, where the sync looks for them.
+add_agents() {
+  local src="$1"; shift
+  local dir="$src/skills/factory-orchestrator/claude-code/agents"
+  mkdir -p "$dir"
+  for name in "$@"; do
+    printf -- '---\nname: %s\ndescription: test\n---\n' "$name" > "$dir/$name.md"
+  done
+  git -C "$src" add -A
+  git -C "$src" commit -qm "agents"
 }
 
 make_target() {
@@ -163,6 +176,79 @@ test_rejects_bad_arguments() {
   [ "$status" -ne 0 ] || fail "accepted a folder with no factory skills"
   [ -e "$dst/.agents" ] && fail "wrote files for a folder with no factory skills"
   return 0
+}
+
+test_copies_agent_definitions() {
+  local src="$work/10/src" dst="$work/10/dst"
+  make_source "$src" factory-orchestrator factory-reviewer
+  add_agents "$src" factory-reviewer factory-releaser
+  make_target "$dst"
+  local out; out="$(cd "$dst" && "$sync" "$src")"
+
+  for name in factory-reviewer factory-releaser; do
+    [ -f "$dst/.claude/agents/$name.md" ] || fail "$name definition not copied"
+    [ -L "$dst/.claude/agents/$name.md" ] && fail "$name definition linked, not copied"
+    cmp -s "$dst/.claude/agents/$name.md" "$src/skills/factory-orchestrator/claude-code/agents/$name.md" \
+      || fail "$name definition differs from the source"
+  done
+  [[ "$out" == *"2 agent definitions"* ]] || fail "didn't report the definitions: $out"
+  [ "$(pin "$dst" skills)" = "factory-orchestrator factory-reviewer" ] \
+    || fail "definitions changed the pinned skills: $(pin "$dst" skills)"
+}
+
+test_rerun_removes_dropped_agents_and_leaves_others() {
+  local src="$work/11/src" dst="$work/11/dst"
+  make_source "$src" factory-orchestrator
+  add_agents "$src" factory-reviewer factory-verifier
+  make_target "$dst"
+  mkdir -p "$dst/.claude/agents"
+  echo "mine" > "$dst/.claude/agents/my-agent.md"
+  (cd "$dst" && "$sync" "$src" > /dev/null)
+
+  git -C "$src" rm -q skills/factory-orchestrator/claude-code/agents/factory-verifier.md
+  git -C "$src" commit -qm "drop verifier agent"
+  (cd "$dst" && "$sync" "$src" > /dev/null)
+
+  [ -e "$dst/.claude/agents/factory-verifier.md" ] && fail "dropped definition still there"
+  [ -f "$dst/.claude/agents/factory-reviewer.md" ] || fail "kept definition removed"
+  [ "$(cat "$dst/.claude/agents/my-agent.md")" = "mine" ] || fail "changed an agent it doesn't own"
+}
+
+test_works_without_agent_definitions() {
+  local src="$work/12/src" dst="$work/12/dst"
+  make_source "$src" factory-orchestrator
+  make_target "$dst"
+  local out; out="$(cd "$dst" && "$sync" "$src")" || fail "failed with no definitions"
+
+  [ -e "$dst/.claude/agents" ] && fail "made an empty .claude/agents"
+  [[ "$out" == *"0 agent definitions"* ]] || fail "unclear output: $out"
+  return 0
+}
+
+test_refuses_unwritable_claude_folder() {
+  # Permissions don't stop root, so this can't be tested as root.
+  [ "$(id -u)" -eq 0 ] && return 0
+  local src="$work/13/src" dst="$work/13/dst"
+  make_source "$src" factory-orchestrator factory-implementer
+  add_agents "$src" factory-reviewer
+  make_target "$dst"
+  (cd "$dst" && "$sync" "$src" > /dev/null)
+  local before; before="$(pin "$dst" commit)"
+
+  # As in Claude Code's sandbox, .claude/agents can't be written.
+  echo "# changed" > "$src/skills/factory-implementer/SKILL.md"
+  git -C "$src" commit -qam "change"
+  rm -rf "$dst/.claude/agents"
+  chmod a-w "$dst/.claude"
+  local err status=0
+  err="$(cd "$dst" && "$sync" "$src" 2>&1 > /dev/null)" || status=$?
+  chmod u+w "$dst/.claude"
+
+  [ "$status" -ne 0 ] || fail "accepted an unwritable .claude"
+  [[ "$err" == *"outside the agent's sandbox"* ]] || fail "unclear error: $err"
+  [ "$(pin "$dst" commit)" = "$before" ] || fail "pin changed after refusing"
+  [ "$(cat "$dst/.agents/skills/factory-implementer/SKILL.md")" = "# factory-implementer" ] \
+    || fail "copy changed after refusing"
 }
 
 failures=0
