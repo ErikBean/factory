@@ -1,5 +1,29 @@
 # @favabean/factory-cdk
 
+## 0.3.4
+
+### Patch Changes
+
+- `app-deploy.yml` and `app-dev-cleanup.yml` use `aws-actions/configure-aws-credentials` 6.3.1, up from 6.3.0 ([#63](https://github.com/ErikBean/factory/pull/63), from Dependabot).
+- 838b260: The factory skills take in what building clams-casino's first version taught (#50 to #57, and #8's worktree notes):
+  
+  - Review checks the rendered `dev` site in a browser and lists a device checklist, which the human runs at ship. Questions settled on a device are asked on their own.
+  - A review fix that changes behavior goes to the spec writer, then red, then green.
+  - `tasks.md` names the existing tests each group may change, and red's gate checks that only those changed. Guard and negative tests may pass at red when they're labelled and shown to fail. Green changes no test.
+  - The spec writer and the releaser check the merged specs with `openspec validate --specs --strict`, and Reasoning lines go after a requirement's scenarios.
+  - The releaser opens the pull request before archiving, so `(ship)` tasks can record its link.
+  - The orchestrator watches suite time at every gate, against the new `tdd.suite_budget`.
+  - The observer records the run's starting request, and its write runs outside a worktree.
+  - The test writer checks passability in a copy of the repo.
+  
+  Apps take it by syncing the skills ([#59](https://github.com/ErikBean/factory/pull/59)).
+- f78ec77: The factory config takes an `agents:` key that sets the model and effort for each stage's sub agents. An entry is either a model name or a `{ model, effort }` pair, and a `default` entry covers stages that don't set their own. The orchestrator passes these settings when it spawns each stage, and offers stronger ones when a stage keeps failing its gate. It reports each stage's settings and usage, and tells the human to start each run in a new conversation. The observer runs once per stage rather than after every gate check, and records each stage's settings and usage. Apps take it by syncing the skills. With no `agents:` key, every stage runs on the runtime's defaults, as before ([#58](https://github.com/ErikBean/factory/pull/58)).
+- 74d9d62: In Claude Code, the factory spawns each stage as its own agent type, with only the tools that stage needs, instead of as a general-purpose agent with every tool and MCP server loaded ([#65](https://github.com/ErikBean/factory/pull/65), for [#60](https://github.com/ErikBean/factory/issues/60)). The reviewer and verifier read, run commands and use a browser; spec, red and green read, edit and run commands; the releaser edits only to tick tasks; the observer writes outside the repo. Each definition preloads its stage's skill and sets no model or effort, so the `agents:` settings still decide those. In a scratch app, a stage agent started at about 7,400 to 9,300 tokens with its skill loaded, against about 27,900 for a general-purpose agent with the reviewer's skill.
+  
+  `scripts/sync-factory-skills.sh` now copies the definitions into `.claude/agents/factory-*.md`, which it owns and replaces on each run. It stops before changing anything when it can't write `.claude/`, as in Claude Code's sandbox, and says to run it in a terminal outside the sandbox. An app that doesn't have the definitions works as before: the orchestrator spawns the general-purpose agent for any stage whose agent type it can't find.
+  
+  To use them, an app copies `template/scripts/sync-factory-skills.sh` from the release over its own `scripts/sync-factory-skills.sh`, re-syncs from a terminal outside the agent's sandbox, and commits `.claude/agents/` with the skills.
+
 ## 0.3.3
 
 ### Patch Changes
