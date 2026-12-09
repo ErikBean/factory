@@ -17,6 +17,11 @@ updates:
     # @favabean/factory-cdk pins aws-cdk-lib to one minor version, because its
     # boundary check reads CDK internals, and npm installs past that pin with
     # only a warning. A factory release raises the pin; this follows it.
+    # @types/node's major follows the Node.js runtime in .nvmrc and the Lambda
+    # runtime, so newer types can't promise APIs the runtime lacks. A factory
+    # release moves all three together.
     ignore:
       - dependency-name: aws-cdk-lib
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

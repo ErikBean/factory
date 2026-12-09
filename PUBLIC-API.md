@@ -84,14 +84,14 @@ From [`template/`](template), which `scripts/create-app.mjs` fills in:
   - `dev:smoke`, which needs a 200 containing the app's text from every `Url*` output;
   - `dev:destroy`.
 - **`cdk.json` context:** `ciQualifier` and `@aws-cdk/core:permissionsBoundary`.
-- **Node.js:** `.nvmrc` names the version.
+- **Node.js:** `.nvmrc` names the version, 26 since 0.4.0, with `@types/node` at the same major. `FunctionUrlSite`'s function runs on the same major in Lambda.
 - **Workflows:**
   - `ci.yml`, with jobs `test` (`app-ci.yml`), `prod-diff` (`app-prod-diff.yml`) and `factory-skills` (`scripts/check-factory-skills.mjs`);
   - `deploy.yml`, run on pushes to `main`, with `test`, then `deploy` (`app-deploy.yml`, given `vars.AWS_ACCOUNT_ID` and `vars.AWS_REGION`);
   - `dev-cleanup.yml`.
 - **`factory.config.yaml`:** the keys the factory skills read, as [the orchestrator's config reference](skills/factory-orchestrator/references/config.md) describes.
 - **Skills:** `.agents/factory-skills.json` (`source`, `commit` and `skills`), with `scripts/sync-factory-skills.sh` and `scripts/check-factory-skills.mjs`. The sync owns `.agents/skills/factory-*`, `.claude/skills/factory-*` and `.claude/agents/factory-*.md`, and replaces them on every run, so an app's own skills and agents need other names.
-- **Dependabot:** `.github/dependabot.yml` proposes new factory releases, for the workflow pins and the npm package, after a 7-day cooldown. It ignores minor and major updates to `aws-cdk-lib`, so apps stay on the library's pinned minor.
+- **Dependabot:** `.github/dependabot.yml` proposes new factory releases, for the workflow pins and the npm package, after a 7-day cooldown. It ignores minor and major updates to `aws-cdk-lib`, so apps stay on the library's pinned minor, and major updates to `@types/node`, so the types stay on the runtime's major.
 - **The merge door:**
   - `.github/CODEOWNERS` names the developer as code owner of every file.
   - `.claude/settings.json` runs `.claude/hooks/block-merge.mjs`, which refuses agents' merge, approve and push-to-`main` commands.
